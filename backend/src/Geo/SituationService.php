@@ -140,7 +140,7 @@ final class SituationService
         $a = $this->buildArea($definition);
         $buffer = $bufferM > 0 ? $this->buffer($a['area'], $bufferM) : null;
 
-        $sql = 'SELECT f.id, f.name, f.category_id, f.street, f.zip, f.city, ST_X(f.location) AS lon, ST_Y(f.location) AS lat,
+        $sql = 'SELECT f.id, f.name, f.category_id, f.department, f.subcategory, f.url, f.street, f.zip, f.city, ST_X(f.location) AS lon, ST_Y(f.location) AS lat,
             f.regbez, f.kreis, f.gemeinde, f.plz5, f.contact_person, f.contact_function, f.contact_phone, f.contact_email, f.note,
             f.created_at, f.updated_at,
             (SELECT GROUP_CONCAT(h.scenario_id ORDER BY h.scenario_id) FROM facility_hazards h WHERE h.facility_id = f.id) AS hazards

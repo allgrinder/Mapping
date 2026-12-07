@@ -28,11 +28,12 @@ export async function renderFacilityEdit(root, { id, navigate }) {
   const scenarios = scens.items.filter((s) => s.active || existing?.hazards.includes(s.id));
   const d = existing ? structuredClone(existing) : {
     name: '', categoryId: categories[0]?.id ?? null, address: { street: '', zip: '', city: '' }, location: null, hazards: [],
-    contact: { person: '', function: '', phone: '', email: '' }, note: '',
+    contact: { person: '', function: '', phone: '', email: '' }, note: '', department: '', subcategory: '', url: '',
   };
   for (const k of ['street', 'zip', 'city']) d.address[k] ??= '';
   for (const k of ['person', 'function', 'phone', 'email']) d.contact[k] ??= '';
   d.note ??= '';
+  for (const k of ['department', 'subcategory', 'url']) d[k] ??= '';
   const title = existing ? 'Einrichtung bearbeiten' : 'Neue Einrichtung';
 
   const canvas = h('div', { class: 'map-canvas' });
@@ -124,6 +125,9 @@ export async function renderFacilityEdit(root, { id, navigate }) {
   };
 
   const name = input('e-name', 'Name *', d.name, { max: 255, err: 'name', onInput: (v) => { d.name = v; } });
+  const subcat = input('e-sub', 'Unterkategorie', d.subcategory, { max: 120, err: 'subcategory', onInput: (v) => { d.subcategory = v; } });
+  const dept = input('e-dep', 'Zuständige Abteilung', d.department, { max: 120, err: 'department', onInput: (v) => { d.department = v; } });
+  const url = input('e-url', 'Webseite', d.url, { type: 'url', max: 500, err: 'url', cls: 'span2', onInput: (v) => { d.url = v; } });
 
   const catGroup = h('div', { role: 'radiogroup', 'aria-label': 'Kategorie', class: 'cat-grid' }, categories.map((c) => {
     const b = h('button', { class: 'catopt', type: 'button', role: 'radio', 'aria-checked': String(d.categoryId === c.id) },
@@ -194,6 +198,7 @@ export async function renderFacilityEdit(root, { id, navigate }) {
     h('div', { class: 'edit-scroll' },
       name.wrap,
       h('div', {}, h('div', { class: 'lbl' }, 'Kategorie *'), catGroup, err('categoryId')),
+      h('div', { class: 'grid2' }, subcat.wrap, dept.wrap, url.wrap),
       h('div', { class: 'addr-block' },
         h('div', { class: 'addr-search' }, h('label', { class: 'lbl', for: 'e-adr' }, 'Adresse suchen'),
           h('div', { class: 'search' }, svg(UI.search, { size: 16, stroke: 2.2 }), search), sugg, searchMsg),
@@ -221,6 +226,7 @@ export async function renderFacilityEdit(root, { id, navigate }) {
       location: d.location, hazards: d.hazards,
       contactPerson: d.contact.person?.trim() || null, contactFunction: d.contact.function?.trim() || null,
       contactPhone: d.contact.phone?.trim() || null, contactEmail: d.contact.email?.trim() || null, note: d.note?.trim() || null,
+      department: d.department?.trim() || null, subcategory: d.subcategory?.trim() || null, url: d.url?.trim() || null,
     };
     save.disabled = true;
     try {

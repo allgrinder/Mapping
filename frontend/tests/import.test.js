@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCsv, detectDelimiter, decodeText, guessMapping, buildRows, classify, commitPayload, facilityKey, parseNumber, exportRows, EXPORT_HEADER, errorReport } from '../src/import/core.js';
+import { parseCsv, detectDelimiter, decodeText, guessMapping, buildRows, classify, commitPayload, facilityKey, parseNumber, exportTable, errorReport, detectHeader, parseYesNo } from '../src/import/core.js';
 
 const categories = [{ id: 1, name: 'Hochschulen' }, { id: 2, name: 'Universitätskliniken' }];
 const scenarios = [{ id: 10, name: 'Hochwasser' }, { id: 11, name: 'Stromausfall' }];
@@ -34,8 +34,10 @@ describe('Spaltenzuordnung', () => {
   });
 
   it('liest eine eigene Exportdatei wieder ein', () => {
-    const m = guessMapping(EXPORT_HEADER);
-    expect(m).toMatchObject({ id: 0, externalId: 1, name: 2, category: 3, street: 4, zip: 5, city: 6, lat: 7, lon: 8, hazards: 9 });
+    const t = exportTable([], { categories, scenarios });
+    const m = guessMapping(t.header, scenarios);
+    expect(m).toMatchObject({ department: 0, category: 1, subcategory: 2, name: 3, street: 4, zip: 5, city: 6, url: 7, id: t.header.indexOf('ID'), lat: t.header.indexOf('Breitengrad') });
+    expect(m.hazardCols).toEqual({ 10: 8, 11: 9 });
   });
 });
 
@@ -115,12 +117,73 @@ describe('Zeilen prüfen und Dubletten', () => {
 });
 
 describe('Export', () => {
-  it('schreibt Namen statt IDs', () => {
-    const rows = exportRows([{ id: 3, name: 'A', categoryId: 2, address: { street: 'S', zip: '1', city: 'C' }, location: { lon: 7, lat: 51 }, hazards: [11, 10], contact: {}, admin: { kreis: '05111' }, source: 'import' }],
+  it('Erfassungsformat: Gruppen, ja/nein je Szenario, Namen statt IDs', () => {
+    const t = exportTable([{ id: 3, name: 'A', categoryId: 2, department: 'Abteilung_1', subcategory: 'Uni', url: 'https://a.de', address: { street: 'S', zip: '1', city: 'C' }, location: { lon: 7, lat: 51 }, hazards: [11], contact: { person: 'P' }, admin: { kreis: '05111' }, source: 'import' }],
       { categories, scenarios, areaName: (c, l) => (l === 'kreis' && c ? 'Düsseldorf' : '') });
-    expect(rows[0].slice(0, 10)).toEqual([3, '', 'A', 'Universitätskliniken', 'S', '1', 'C', 51, 7, 'Stromausfall, Hochwasser']);
-    expect(rows[0][16]).toBe('Düsseldorf');
-    expect(rows[0][18]).toBe('Import');
-    expect(rows[0]).toHaveLength(EXPORT_HEADER.length);
+    expect(t.header.slice(0, 10)).toEqual(['Abteilung', 'Kategorie', 'Unterkategorie', 'Einrichtung', 'Strasse', 'Postleitzahl', 'Ort', 'URL', 'Hochwasser', 'Stromausfall']);
+    expect(t.groups.slice(7, 11)).toEqual(['', 'betroffen bei Krisenszenario', 'betroffen bei Krisenszenario', 'Notfallkontakt']);
+    expect(t.rows[0].slice(0, 11)).toEqual(['Abteilung_1', 'Universitätskliniken', 'Uni', 'A', 'S', '1', 'C', 'https://a.de', 'nein', 'ja', 'P']);
+    expect(t.rows[0][t.header.indexOf('Kreis')]).toBe('Düsseldorf');
+    expect(t.rows[0][t.header.indexOf('ID')]).toBe(3);
+    expect(t.rows[0]).toHaveLength(t.header.length);
+  });
+});
+
+describe('Erfassungsliste des Ministeriums (zweizeilige Überschrift, ja/nein je Szenario)', () => {
+  // Aufbau wie die gelieferte Excel-Datei; verbundene Zellen liefern ihren Wert nur in der ersten Zelle
+  const scen = [{ id: 1, name: 'Hochwasser' }, { id: 2, name: 'Starkregen' }, { id: 3, name: 'Waldbrand' }, { id: 4, name: 'Sturm' },
+    { id: 5, name: 'Langanhaltender Stromausfall' }, { id: 6, name: 'Gefahrstoffunfall' }, { id: 7, name: 'Cyberangriff' }, { id: 8, name: 'Epidemische Lage (Pandemie)' }];
+  const cats = [{ id: 1, name: 'Hochschulen' }, { id: 9, name: 'Studierendenwerk' }];
+  const rows = [
+    ['Abteilung', 'Kategorie', 'Unterkategorie', 'Einrichtung', 'Strasse', 'Postleitzahl', 'Ort', 'URL', 'beroffen bei Krisenszenario', '', '', '', '', '', '', '', 'Notfallkontakt', '', '', '', 'Hinweis/Anmerkung zum Datensatz'],
+    ['', '', '', '', '', '', '', '', 'Hochwasser', 'Starkregen', 'Waldbrand', 'Sturm', 'längerer\nStromausfall (Black-out)', 'Gefahrstoff-\nunfall', 'Cyberangriff/\ngrößere IT-Störung', 'epidem. Lage\n(Pandemie)', 'Ansprechperson', 'Funktion', 'Telefon', 'E-Mail', ''],
+    ['Abteilung_Z', 'Sonstige', 'Ministerium', 'Ministerium für Kultur und Wissenschaft des Landes Nordrhein-Westfalen (MKW NRW)', 'Völklinger Straße 49', 40221, 'Düsseldorf', 'https://www.mkw.nrw/', 'ja', 'ja', 'nein', 'ja', 'ja', 'ja', 'ja', 'ja', '', '', '', '', ''],
+    ['Abteilung_1', 'Studierendenwerk', '', 'Studierendenwerk Aachen AöR', 'Pontwall 3', 52062, 'Aachen', 'https://www.studierendenwerk-aachen.de/de/', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'ja', 'Herr Sebastian Muster', 'Geschäftsführer', '02418093100', 'l@stw.rwth-aachen.de', 'Standort umfasst mehrere \nLiegenschaften'],
+  ];
+
+  it('erkennt die zweizeilige Überschrift samt Gruppen', () => {
+    const hd = detectHeader(rows);
+    expect(hd.headerRows).toBe(2);
+    expect(hd.firstDataRow).toBe(3);
+    expect(hd.headers[3]).toBe('Einrichtung');
+    expect(hd.headers[8]).toBe('Hochwasser');
+    expect(hd.groups[8]).toBe('beroffen bei Krisenszenario');
+    expect(hd.groups[18]).toBe('Notfallkontakt');
+    expect(hd.headers[20]).toBe('Hinweis/Anmerkung zum Datensatz');
+    // einzeilige Datei bleibt einzeilig
+    expect(detectHeader([['Name', 'Ort'], ['A', 'Bonn'], ['B', 'Köln']]).headerRows).toBe(1);
+  });
+
+  it('ordnet alle Spalten zu – auch abweichend benannte Szenarien', () => {
+    const hd = detectHeader(rows);
+    const m = guessMapping(hd.headers, scen);
+    expect(m).toMatchObject({ department: 0, category: 1, subcategory: 2, name: 3, street: 4, zip: 5, city: 6, url: 7, contactPerson: 16, contactFunction: 17, contactPhone: 18, contactEmail: 19, note: 20 });
+    expect(m.hazardCols).toEqual({ 1: 8, 2: 9, 3: 10, 4: 11, 5: 12, 6: 13, 7: 14, 8: 15 });
+  });
+
+  it('liest Zeilen, ja/nein, neue Felder; unbekannte Kategorie wird gemeldet', () => {
+    const hd = detectHeader(rows);
+    const m = guessMapping(hd.headers, scen);
+    const [mkw, stw] = buildRows(rows.slice(2), m, { categories: cats, scenarios: scen }, hd.firstDataRow);
+    expect(mkw.row).toBe(3);
+    expect(mkw.data.hazards).toEqual([1, 2, 4, 5, 6, 7, 8]);
+    expect(mkw.errors.category).toMatch(/Sonstige/);
+    expect(mkw.data.unknownCategory).toBe('Sonstige');
+    expect(mkw.needsGeocode).toBe(true);
+    expect(stw.errors).toEqual({});
+    expect(stw.data).toMatchObject({ categoryId: 9, department: 'Abteilung_1', subcategory: '', zip: '52062', url: 'https://www.studierendenwerk-aachen.de/de/', contactPhone: '02418093100' });
+    expect(stw.data.hazards).toHaveLength(8);
+    expect(stw.data.note).toContain('mehrere');
+  });
+
+  it('ja/nein-Werte', () => {
+    expect([parseYesNo('ja'), parseYesNo('X'), parseYesNo(1), parseYesNo('nein'), parseYesNo(''), parseYesNo('vielleicht')]).toEqual([true, true, true, false, false, null]);
+  });
+
+  it('Webseite: www. wird ergänzt, ungültige gemeldet', () => {
+    const m = guessMapping(['Name', 'Kategorie', 'Ort', 'URL'], []);
+    const [a, b] = buildRows([['A', 'Hochschulen', 'Bonn', 'www.a.de'], ['B', 'Hochschulen', 'Bonn', 'javascript:x']], m, { categories: cats, scenarios: [] });
+    expect(a.data.url).toBe('https://www.a.de');
+    expect(b.errors.url).toBeTruthy();
   });
 });

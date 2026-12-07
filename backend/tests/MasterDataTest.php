@@ -20,7 +20,7 @@ final class MasterDataTest extends TestCase
     public static function kinds(): iterable
     {
         yield 'Kategorien' => ['categories', 4];
-        yield 'Szenarien' => ['scenarios', 7];
+        yield 'Szenarien' => ['scenarios', 8];
     }
 
     #[DataProvider('kinds')]

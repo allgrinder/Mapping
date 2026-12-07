@@ -9,8 +9,9 @@ export function applyFilters(items, f) {
     if (f.regbez && it.admin.regbez !== f.regbez) return false;
     if (f.kreis && it.admin.kreis !== f.kreis) return false;
     if (f.plzPrefix && !String(it.address.zip || it.admin.plz5 || '').startsWith(f.plzPrefix)) return false;
+    if (f.department && it.department !== f.department) return false;
     if (q) {
-      const hay = [it.name, it.address.city, it.address.street, it.address.zip].filter(Boolean).join(' ').toLowerCase();
+      const hay = [it.name, it.address.city, it.address.street, it.address.zip, it.subcategory, it.department].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -18,7 +19,7 @@ export function applyFilters(items, f) {
 }
 
 export function isFiltered(f, allCategoryIds) {
-  return Boolean(f.q?.trim() || f.scenario || f.regbez || f.kreis || f.plzPrefix || (f.categories && f.categories.size !== allCategoryIds.length));
+  return Boolean(f.q?.trim() || f.scenario || f.regbez || f.kreis || f.plzPrefix || f.department || (f.categories && f.categories.size !== allCategoryIds.length));
 }
 
 export function formatAddress(a) {

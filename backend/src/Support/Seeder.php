@@ -26,6 +26,7 @@ final class Seeder
         ['Langanhaltender Stromausfall', '#A16207', 'power', true],
         ['Gefahrstoffunfall', '#7A4BD6', 'hazard', false],
         ['Cyberangriff', '#334155', 'shield', true],
+        ['Epidemische Lage (Pandemie)', '#1E7F46', 'cross', true],
     ];
 
     public function __construct(private PDO $db, private PasswordHasher $hasher)

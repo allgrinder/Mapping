@@ -13,7 +13,7 @@ import { exportFacilities } from './importExport.js';
 const chevron = () => svg(UI.down, { size: 14, stroke: 2.4 });
 
 /** Gemeinsamer Filterzustand (wird in Arbeitspaket 4 für die Trefferliste genutzt). */
-export const filters = { q: '', categories: null, scenario: '', regbez: '', kreis: '', plzPrefix: '' };
+export const filters = { q: '', categories: null, scenario: '', regbez: '', kreis: '', plzPrefix: '', department: '' };
 
 export async function renderMapPage(root, { me, onLogout, selectId = null, navigate }) {
   const [cfg, cats, scens, rbs, fac] = await Promise.all([
@@ -31,6 +31,12 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
   const regbez = rbs.features.map((f) => f.properties).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const isAdmin = me.role === 'admin';
   filters.categories ??= new Set(categories.map((c) => c.id));
+  // neu angelegte Kategorien (z. B. beim Import) sind sichtbar – nur bewusst abgewählte bleiben ausgeblendet
+  filters.knownCategories ??= new Set(filters.categories);
+  for (const c of categories) {
+    if (!filters.knownCategories.has(c.id)) filters.categories.add(c.id);
+    filters.knownCategories.add(c.id);
+  }
 
   const canvas = h('div', { class: 'map-canvas', role: 'region', 'aria-label': 'Karte' });
   const notice = h('div', { class: 'notice-float' });
@@ -67,9 +73,13 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
     filters.kreis, (v) => { filters.kreis = v; refresh(); if (v) map.zoomToBoundary('kreis', v); }));
   const plz = h('input', { id: 'f-plz', class: 'input', inputmode: 'numeric', maxlength: 5, placeholder: 'z. B. 41', value: filters.plzPrefix, pattern: '[0-9]{1,5}' });
   plz.addEventListener('input', () => { plz.value = plz.value.replace(/\D/g, '').slice(0, 5); filters.plzPrefix = plz.value; refresh(); });
+  // zuständige Abteilung: Auswahl aus den im Bestand vorkommenden Werten
+  const departments = [...new Set(all.map((x) => x.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  if (filters.department && !departments.includes(filters.department)) filters.department = '';
   const more = h('div', { class: 'grid2 pop', hidden: true }, kreisWrap,
-    h('div', { class: 'full' }, h('label', { class: 'lbl', for: 'f-plz' }, 'PLZ-Bereich (Anfang der PLZ)'), plz));
-  const moreBtn = h('button', { class: 'btn btn-plain more-btn', type: 'button', 'aria-expanded': 'false' }, svg(UI.right, { size: 14, stroke: 2.4 }), 'Weitere Filter: Kreis, PLZ-Bereich');
+    h('div', { class: 'full' }, h('label', { class: 'lbl', for: 'f-plz' }, 'PLZ-Bereich (Anfang der PLZ)'), plz),
+    departments.length ? select('f-dep', 'Zuständige Abteilung', [['', 'Alle Abteilungen'], ...departments.map((x) => [x, x])], filters.department, (v) => { filters.department = v; refresh(); }, 'full') : null);
+  const moreBtn = h('button', { class: 'btn btn-plain more-btn', type: 'button', 'aria-expanded': 'false' }, svg(UI.right, { size: 14, stroke: 2.4 }), departments.length ? 'Weitere Filter: Kreis, PLZ-Bereich, Abteilung' : 'Weitere Filter: Kreis, PLZ-Bereich');
   moreBtn.addEventListener('click', async () => {
     more.hidden = !more.hidden;
     moreBtn.setAttribute('aria-expanded', String(!more.hidden));
@@ -83,7 +93,7 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
   const countLabel = h('span');
   const resetBtn = h('button', { class: 'btn btn-plain btn-sm', type: 'button', hidden: true }, 'Filter zurücksetzen');
   resetBtn.addEventListener('click', () => {
-    Object.assign(filters, { q: '', scenario: '', regbez: '', kreis: '', plzPrefix: '', categories: new Set(categories.map((c) => c.id)) });
+    Object.assign(filters, { q: '', scenario: '', regbez: '', kreis: '', plzPrefix: '', department: '', categories: new Set(categories.map((c) => c.id)), knownCategories: new Set(categories.map((c) => c.id)) });
     navigate('#/karte');
   });
   const list = h('div', { class: 'sb-list hits', role: 'list' });
@@ -304,7 +314,10 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
         h('span', { class: 'sheet-cat' }, h('span', { class: 'dot', style: { background: c?.color } }), c?.name || ''),
         h('button', { class: 'btn btn-icon sheet-close', type: 'button', 'aria-label': 'Detailansicht schließen', onClick: closeSheet }, svg(UI.close, { size: 15, stroke: 2.4 }))),
       h('div', { class: 'sheet-body' },
-        h('div', { class: 'sheet-title' }, h('h2', {}, it.name), h('div', { class: 'sheet-addr' }, formatAddress(it.address))),
+        h('div', { class: 'sheet-title' }, h('h2', {}, it.name),
+          (it.subcategory || it.department) ? h('div', { class: 'cap' }, [it.subcategory, it.department ? `zuständig: ${it.department}` : null].filter(Boolean).join(' · ')) : null,
+          h('div', { class: 'sheet-addr' }, formatAddress(it.address)),
+          /^https?:\/\//i.test(it.url || '') ? h('a', { class: 'link', href: it.url, target: '_blank', rel: 'noopener noreferrer' }, svg(UI.right, { size: 14, stroke: 2.2 }), it.url.replace(/^https?:\/\//i, '').replace(/\/$/, '')) : null),
         h('section', {}, h('div', { class: 'sec' }, 'Gefährdet bei'),
           tags.length ? h('div', { class: 'chips' }, tags.map((t) => h('span', { class: 'tag tag-event' }, t.name))) : h('div', { class: 'cap' }, 'Keine Szenarien zugeordnet')),
         (ct.person || ct.phone || ct.email) ? h('section', {}, h('div', { class: 'sec' }, 'Kontakt'),

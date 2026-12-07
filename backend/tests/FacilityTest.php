@@ -51,6 +51,28 @@ final class FacilityTest extends TestCase
         $this->assertSame('hochschuletesthausen|40210|musterstrasse1', $key);
     }
 
+    public function testDepartmentSubcategoryUrlAreStoredFilteredAndValidated(): void
+    {
+        $id = $this->call('POST', '/api/facilities', $this->body(['department' => 'Abteilung_1', 'subcategory' => 'Studierendenwerk', 'url' => 'https://www.studierendenwerk-aachen.de/de/']))['body']['id'];
+        $this->call('POST', '/api/facilities', $this->body(['name' => 'Andere Einrichtung', 'street' => 'Weg 2', 'department' => 'Abteilung_Z']));
+        $f = $this->call('GET', "/api/facilities/$id")['body'];
+        $this->assertSame(['Abteilung_1', 'Studierendenwerk', 'https://www.studierendenwerk-aachen.de/de/'], [$f['department'], $f['subcategory'], $f['url']]);
+
+        $names = fn (string $qs) => array_column($this->call('GET', "/api/facilities?$qs")['body']['items'], 'name');
+        $this->assertSame(['Hochschule Testhausen'], $names('department=Abteilung_1'));
+        $this->assertSame(['Hochschule Testhausen'], $names('q=studierendenwerk'), 'Freitextsuche findet Unterkategorie');
+
+        foreach (['javascript:alert(1)', 'www.ohne-schema.de', 'https://a b', str_repeat('x', 121)] as $bad) {
+            $field = str_starts_with($bad, 'xxx') ? 'department' : 'url';
+            $r = $this->call('POST', '/api/facilities', $this->body(['name' => 'Ungültig', $field => $bad]));
+            $this->assertSame(422, $r['status'], $bad);
+            $this->assertArrayHasKey($field, $r['body']['error']['fields']);
+        }
+        // leeren
+        $r = $this->call('PUT', "/api/facilities/$id", $this->body(['department' => null, 'subcategory' => '', 'url' => null]));
+        $this->assertSame([null, null, null], [$r['body']['department'], $r['body']['subcategory'], $r['body']['url']]);
+    }
+
     public function testUpdateMovesFacilityAndReassigns(): void
     {
         $id = $this->call('POST', '/api/facilities', $this->body())['body']['id'];

@@ -6,17 +6,20 @@ export const DUP_RADIUS_M = 200;
 
 /** Zielfelder des Imports. `syn`: übliche Spaltenüberschriften (normalisiert verglichen). */
 export const FIELDS = [
-  { key: 'id', label: 'ID (Bestand)', syn: ['id', 'kritisid', 'einrichtungsid', 'lfdnrbestand'] },
+  { key: 'id', label: 'ID (Bestand)', exactOnly: true, syn: ['id', 'kritisid', 'einrichtungsid', 'lfdnrbestand'] },
   { key: 'externalId', label: 'Externe ID', syn: ['externeid', 'externalid', 'kennung', 'kennziffer', 'schluessel', 'objektnummer', 'objektnr'] },
+  { key: 'department', label: 'Abteilung', syn: ['abteilung', 'zustaendigeabteilung', 'zustaendigkeit', 'referat', 'fachabteilung', 'department'] },
   { key: 'name', label: 'Name', required: true, syn: ['name', 'bezeichnung', 'einrichtung', 'einrichtungsname', 'objekt', 'titel'] },
   { key: 'category', label: 'Kategorie', required: true, syn: ['kategorie', 'art', 'typ', 'einrichtungsart', 'category', 'sektor'] },
+  { key: 'subcategory', label: 'Unterkategorie', syn: ['unterkategorie', 'untergruppe', 'unterart', 'subcategory', 'einrichtungstyp'] },
   { key: 'street', label: 'Straße', syn: ['strasse', 'str', 'strassehausnummer', 'strassenr', 'adresse', 'anschrift', 'street'] },
   { key: 'zip', label: 'PLZ', syn: ['plz', 'postleitzahl', 'zip'] },
   { key: 'city', label: 'Ort', required: true, syn: ['ort', 'stadt', 'gemeinde', 'city', 'wohnort', 'sitz'] },
-  { key: 'lat', label: 'Breitengrad', syn: ['breitengrad', 'breite', 'lat', 'latitude', 'y', 'geobreite', 'nbreite'] },
-  { key: 'lon', label: 'Längengrad', syn: ['laengengrad', 'laenge', 'lon', 'lng', 'long', 'longitude', 'x', 'geolaenge', 'olaenge'] },
-  { key: 'east', label: 'Ostwert (UTM 32)', syn: ['ostwert', 'rechtswert', 'east', 'easting', 'utmost', 'utme'] },
-  { key: 'north', label: 'Nordwert (UTM 32)', syn: ['nordwert', 'hochwert', 'north', 'northing', 'utmnord', 'utmn'] },
+  { key: 'url', label: 'Webseite (URL)', syn: ['url', 'webseite', 'website', 'internetseite', 'internet', 'homepage', 'link', 'www'] },
+  { key: 'lat', label: 'Breitengrad', exactOnly: true, syn: ['breitengrad', 'breite', 'lat', 'latitude', 'y', 'geobreite', 'nbreite'] },
+  { key: 'lon', label: 'Längengrad', exactOnly: true, syn: ['laengengrad', 'laenge', 'lon', 'lng', 'long', 'longitude', 'x', 'geolaenge', 'olaenge'] },
+  { key: 'east', label: 'Ostwert (UTM 32)', exactOnly: true, syn: ['ostwert', 'rechtswert', 'east', 'easting', 'utmost', 'utme'] },
+  { key: 'north', label: 'Nordwert (UTM 32)', exactOnly: true, syn: ['nordwert', 'hochwert', 'north', 'northing', 'utmnord', 'utmn'] },
   { key: 'hazards', label: 'Gefährdet bei', syn: ['gefaehrdetbei', 'gefaehrdung', 'gefaehrdungen', 'szenarien', 'szenario', 'krisenszenarien', 'hazards'] },
   { key: 'contactPerson', label: 'Ansprechperson', syn: ['ansprechperson', 'ansprechpartner', 'ansprechpartnerin', 'kontakt', 'kontaktperson'] },
   { key: 'contactFunction', label: 'Funktion', syn: ['funktion', 'rolle', 'position'] },
@@ -25,7 +28,12 @@ export const FIELDS = [
   { key: 'note', label: 'Hinweis', syn: ['hinweis', 'bemerkung', 'bemerkungen', 'notiz', 'anmerkung', 'note'] },
 ];
 
-const LIMITS = { name: 255, street: 255, city: 120, contactPerson: 160, contactFunction: 160, contactPhone: 60, contactEmail: 190, note: 4000, externalId: 120 };
+const LIMITS = { name: 255, street: 255, city: 120, contactPerson: 160, contactFunction: 160, contactPhone: 60, contactEmail: 190, note: 4000, externalId: 120,
+  department: 120, subcategory: 120, url: 500 };
+
+/** Überschrift der Szenario-Gruppe im Erfassungsformat (je Szenario eine Spalte ja/nein). */
+export const HAZARD_GROUP = 'betroffen bei Krisenszenario';
+export const CONTACT_GROUP = 'Notfallkontakt';
 
 /** Kleinschreibung, Umlaute ausgeschrieben, nur a–z/0–9 – für Überschriften und Namensvergleiche. */
 export function norm(s) {
@@ -98,16 +106,78 @@ export function cellText(v) {
   return String(v).replace(/ /g, ' ').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
 }
 
+// ---------------- Überschriften ----------------
+
+/**
+ * Erkennt ein- oder zweizeilige Überschriften. Zweizeilig (wie in der Erfassungsliste): oben Gruppen über verbundenen
+ * Zellen („betroffen bei Krisenszenario“, „Notfallkontakt“), darunter die Einzelspalten. Verbundene Zellen liefern
+ * ihren Wert nur in der ersten Zelle. Ergebnis: je Spalte eine Überschrift (untere Zeile, sonst obere), die Gruppe
+ * und ab welcher Zeile (1-basiert, wie in Excel) die Daten beginnen.
+ */
+export function detectHeader(rows) {
+  const r0 = (rows[0] || []).map(cellText);
+  const r1 = (rows[1] || []).map(cellText);
+  const n = Math.max(r0.length, r1.length);
+  const filled1 = r1.filter((v) => v !== '');
+  // zweite Zeile ist Überschrift, wenn sie Text in Spalten ohne obere Überschrift hat und nicht nach Daten aussieht
+  const underGroup = r1.some((v, i) => v !== '' && !r0[i]);
+  const looksLikeData = filled1.some((v) => /^\d+([.,]\d+)?$/.test(v) || /^(ja|nein|x)$/i.test(v) || /@|https?:/i.test(v));
+  if (rows.length < 3 || filled1.length < 2 || !underGroup || looksLikeData) {
+    return { headers: Array.from({ length: n }, (_, i) => r0[i] || ''), groups: Array(n).fill(''), headerRows: 1, firstDataRow: 2 };
+  }
+  const headers = [];
+  const groups = [];
+  let group = '';
+  for (let i = 0; i < n; i++) {
+    if (r0[i]) group = r1[i] ? r0[i] : '';
+    headers.push(r1[i] || r0[i] || '');
+    groups.push(r1[i] ? group : '');
+  }
+  return { headers, groups, headerRows: 2, firstDataRow: 3 };
+}
+
+/** Wörter eines Szenarionamens, an denen eine Spaltenüberschrift erkannt wird (z. B. „Langanhaltender Stromausfall“ → stromausfall). */
+function scenarioTokens(name) {
+  const stop = new Set(['grosse', 'groessere', 'lage', 'laengerer', 'langanhaltender', 'erhebliche', 'schwere']);
+  const words = String(name).split(/[^\p{L}0-9]+/u).map(norm).filter((w) => w.length >= 5 && !stop.has(w));
+  return [norm(name), ...words];
+}
+
+/** Ordnet Szenario-Spalten (je Szenario eine Spalte ja/nein) den Krisenszenarien zu: Szenario-ID → Spaltenindex. */
+export function guessHazardColumns(headers, scenarios, used = new Set()) {
+  const hs = headers.map(norm);
+  const out = {};
+  for (const s of scenarios) {
+    const tokens = scenarioTokens(s.name);
+    const idx = hs.findIndex((h, i) => !used.has(i) && h !== '' && tokens.some((t) => t && (h === t || h.includes(t))));
+    if (idx >= 0) {
+      out[s.id] = idx;
+      used.add(idx);
+    }
+  }
+  return out;
+}
+
+/** ja/nein-Zelle lesen: true, false, oder null bei unklarem Wert. */
+export function parseYesNo(v) {
+  const t = cellText(v).toLowerCase();
+  if (/^(ja|j|x|1|wahr|true|yes|y|✓|✔)$/.test(t)) return true;
+  if (t === '' || /^(nein|n|0|falsch|false|no|-|–)$/.test(t)) return false;
+  return null;
+}
+
 // ---------------- Spaltenzuordnung ----------------
 
 /** Schlägt je Zielfeld eine Spalte vor (exakter Synonymtreffer vor Teiltreffer, jede Spalte höchstens einmal). */
-export function guessMapping(headers) {
+export function guessMapping(headers, scenarios = []) {
   const hs = headers.map(norm);
   const map = {};
   const used = new Set();
   for (const pass of ['exact', 'prefix']) {
     for (const f of FIELDS) {
       if (map[f.key] !== undefined && map[f.key] !== null) continue;
+      // Koordinaten/IDs nur bei exakter Überschrift – sonst würde z. B. „längerer Stromausfall“ als Längengrad erkannt
+      if (pass === 'prefix' && f.exactOnly) continue;
       const idx = hs.findIndex((h, i) => !used.has(i) && h !== '' && f.syn.some((s) => (pass === 'exact' ? h === s : s.length >= 3 && h.startsWith(s))));
       map[f.key] = idx >= 0 ? idx : null;
       if (idx >= 0) used.add(idx);
@@ -116,6 +186,9 @@ export function guessMapping(headers) {
   // „Straße“ und „Hausnummer“ getrennt: Hausnummer anhängen
   const hn = hs.findIndex((h, i) => !used.has(i) && ['hausnummer', 'hausnr', 'hnr', 'nr'].includes(h));
   map.houseNumber = hn >= 0 && map.street !== null ? hn : null;
+  if (hn >= 0) used.add(hn);
+  // je Szenario eine Ja/Nein-Spalte (Erfassungsformat)
+  map.hazardCols = guessHazardColumns(headers, scenarios, used);
   return map;
 }
 
@@ -158,7 +231,14 @@ export function buildRows(table, mapping, ctx, firstDataRow = 2) {
       name: txt('name'), street, zip: get(r, 'zip').replace(/\s/g, ''), city: txt('city'),
       contactPerson: txt('contactPerson'), contactFunction: txt('contactFunction'), contactPhone: txt('contactPhone'),
       contactEmail: txt('contactEmail'), note: txt('note'), externalId: txt('externalId'),
+      department: txt('department'), subcategory: txt('subcategory'), url: get(r, 'url').replace(/\s+/g, ''),
     };
+    if (/^www\./i.test(data.url)) {
+      data.url = 'https://' + data.url;
+      warnings.push('Webseite ohne „https://“ – ergänzt.');
+    }
+    if (data.url && !/^https?:\/\/[^\s<>"]+$/i.test(data.url)) errors.url = 'Webseite muss mit http:// oder https:// beginnen.';
+    else if (data.url.length > LIMITS.url) errors.url = `Höchstens ${LIMITS.url} Zeichen.`;
     if (data.name.length < 2) errors.name = 'Pflichtfeld (mindestens 2 Zeichen).';
     if (data.city.length < 2) errors.city = 'Pflichtfeld (mindestens 2 Zeichen).';
     if (/^\d{4}$/.test(data.zip)) data.zip = '0' + data.zip;
@@ -170,7 +250,10 @@ export function buildRows(table, mapping, ctx, firstDataRow = 2) {
     const cat = cats(catRaw);
     data.categoryId = cat?.id ?? null;
     if (!catRaw) errors.category = 'Pflichtfeld.';
-    else if (!cat) errors.category = `Unbekannte Kategorie „${catRaw}“.`;
+    else if (!cat) {
+      errors.category = `Unbekannte Kategorie „${catRaw}“.`;
+      data.unknownCategory = catRaw;
+    }
     else if (cat.fuzzy) warnings.push(`Kategorie „${catRaw}“ als „${cat.name}“ erkannt.`);
 
     data.hazards = [];
@@ -181,6 +264,12 @@ export function buildRows(table, mapping, ctx, firstDataRow = 2) {
         if (!data.hazards.includes(sc.id)) data.hazards.push(sc.id);
         if (sc.fuzzy) warnings.push(`Szenario „${part}“ als „${sc.name}“ erkannt.`);
       }
+    }
+    for (const [sid, col] of Object.entries(mapping.hazardCols || {})) {
+      if (col === null || col === undefined) continue;
+      const yes = parseYesNo(r[col]);
+      if (yes === null) errors.hazards = `„${cellText(r[col])}“ ist kein ja/nein (Spalte ${col + 1}).`;
+      else if (yes && !data.hazards.includes(Number(sid))) data.hazards.push(Number(sid));
     }
 
     let lon = parseNumber(get(r, 'lon'));
@@ -297,28 +386,46 @@ export function commitPayload(rows, dupAction, fileName) {
 
 function payloadData(d) {
   const o = { name: d.name, categoryId: d.categoryId, street: d.street || null, zip: d.zip || null, city: d.city, location: d.location, hazards: d.hazards };
-  for (const k of ['contactPerson', 'contactFunction', 'contactPhone', 'contactEmail', 'note', 'externalId']) if (d[k]) o[k] = d[k];
+  for (const k of ['contactPerson', 'contactFunction', 'contactPhone', 'contactEmail', 'note', 'externalId', 'department', 'subcategory', 'url']) if (d[k]) o[k] = d[k];
   return o;
 }
 
 // ---------------- Export ----------------
 
-export const EXPORT_HEADER = ['ID', 'Externe ID', 'Name', 'Kategorie', 'Straße', 'PLZ', 'Ort', 'Breitengrad', 'Längengrad', 'Gefährdet bei',
-  'Ansprechperson', 'Funktion', 'Telefon', 'E-Mail', 'Hinweis', 'Regierungsbezirk', 'Kreis', 'Gemeinde', 'Quelle', 'Angelegt am', 'Angelegt von', 'Geändert am', 'Geändert von'];
-
-/** Tabellenzeilen für den Export – dieselben Spaltennamen wie beim Import, damit eine Exportdatei wieder eingelesen werden kann. */
-export function exportRows(items, { categories, scenarios, areaName = (code) => code || '' }) {
+/**
+ * Export im Erfassungsformat des Ministeriums: zwei Überschriftenzeilen (Gruppen „betroffen bei Krisenszenario“ und
+ * „Notfallkontakt“), je Szenario eine Spalte ja/nein; dahinter technische Angaben für den Re-Import (ID, Koordinaten).
+ * Liefert { groups, header, rows } – groups[i] ist die Gruppenüberschrift über Spalte i ('' = keine).
+ */
+export function exportTable(items, { categories, scenarios, areaName = (code) => code || '' }) {
   const cat = new Map(categories.map((c) => [c.id, c.name]));
-  const scen = new Map(scenarios.map((s) => [s.id, s.name]));
-  return items.map((f) => [
-    f.id, f.externalId || '', f.name, cat.get(f.categoryId) || '', f.address?.street || '', f.address?.zip || '', f.address?.city || '',
-    f.location.lat, f.location.lon, f.hazards.map((id) => scen.get(id)).filter(Boolean).join(', '),
+  const base = ['Abteilung', 'Kategorie', 'Unterkategorie', 'Einrichtung', 'Strasse', 'Postleitzahl', 'Ort', 'URL'];
+  const contact = ['Ansprechperson', 'Funktion', 'Telefon', 'E-Mail'];
+  const tech = ['ID', 'Externe ID', 'Breitengrad', 'Längengrad', 'Regierungsbezirk', 'Kreis', 'Gemeinde', 'Quelle', 'Angelegt am', 'Angelegt von', 'Geändert am', 'Geändert von'];
+  const header = [...base, ...scenarios.map((s) => s.name), ...contact, 'Hinweis/Anmerkung zum Datensatz', ...tech];
+  const groups = [...base.map(() => ''), ...scenarios.map(() => HAZARD_GROUP), ...contact.map(() => CONTACT_GROUP), '',
+    ...tech.map(() => 'Technische Angaben (für Re-Import)')];
+  const rows = items.map((f) => [
+    f.department || '', cat.get(f.categoryId) || '', f.subcategory || '', f.name, f.address?.street || '', f.address?.zip || '', f.address?.city || '', f.url || '',
+    ...scenarios.map((s) => (f.hazards.includes(s.id) ? 'ja' : 'nein')),
     f.contact?.person || '', f.contact?.function || '', f.contact?.phone || '', f.contact?.email || '', f.note || '',
+    f.id, f.externalId || '', f.location.lat, f.location.lon,
     areaName(f.admin?.regbez, 'regbez'), areaName(f.admin?.kreis, 'kreis'), areaName(f.admin?.gemeinde, 'gemeinde'),
     f.source === 'import' ? 'Import' : 'Manuell', f.createdAt || '', f.createdBy || '', f.updatedAt || '', f.updatedBy || '',
   ]);
+  return { groups, header, rows };
 }
 
+/** Leere Erfassungsvorlage (Kopf wie beim Export, ohne technische Spalten) mit einer Beispielzeile. */
+export function templateTable({ categories, scenarios }) {
+  const t = exportTable([], { categories, scenarios });
+  const n = t.header.indexOf('ID');
+  return {
+    groups: t.groups.slice(0, n), header: t.header.slice(0, n),
+    rows: [['Abteilung_1', categories[0]?.name || '', '', 'Beispiel-Einrichtung (Zeile löschen)', 'Musterstraße 1', '40210', 'Düsseldorf', 'https://www.example.org/',
+      ...scenarios.map((s, i) => (i < 2 ? 'ja' : 'nein')), 'Erika Muster', 'Leitung', '0211 000000', 'kontakt@example.org', '']],
+  };
+}
 /** Fehlerbericht: Originalzeile + Fehlerbeschreibung. */
 export function errorReport(rows, headers, table, firstDataRow = 2) {
   const label = Object.fromEntries(FIELDS.map((f) => [f.key, f.label]));

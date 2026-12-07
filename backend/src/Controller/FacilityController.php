@@ -14,7 +14,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 
 final class FacilityController
 {
-    private const SELECT = 'SELECT f.id, f.name, f.category_id, f.street, f.zip, f.city, ST_X(f.location) AS lon, ST_Y(f.location) AS lat,
+    private const SELECT = 'SELECT f.id, f.name, f.category_id, f.department, f.subcategory, f.url, f.street, f.zip, f.city, ST_X(f.location) AS lon, ST_Y(f.location) AS lat,
         f.regbez, f.kreis, f.gemeinde, f.plz5, f.contact_person, f.contact_function, f.contact_phone, f.contact_email, f.note,
         f.external_id, f.source, f.created_at, f.updated_at, cu.username AS created_by, uu.username AS updated_by,
         (SELECT GROUP_CONCAT(h.scenario_id ORDER BY h.scenario_id) FROM facility_hazards h WHERE h.facility_id = f.id) AS hazards
@@ -56,10 +56,14 @@ final class FacilityController
             $args[] = $q['plz'] . '%';
             $args[] = $q['plz'] . '%';
         }
+        if (isset($q['department']) && is_scalar($q['department']) && trim((string) $q['department']) !== '') {
+            $where[] = 'f.department = ?';
+            $args[] = mb_substr(trim((string) $q['department']), 0, 120);
+        }
         if (isset($q['q']) && is_scalar($q['q']) && trim((string) $q['q']) !== '') {
             $term = '%' . addcslashes(mb_substr(trim((string) $q['q']), 0, 100), '%_\\') . '%';
-            $where[] = '(f.name LIKE ? OR f.city LIKE ? OR f.street LIKE ? OR f.zip LIKE ?)';
-            array_push($args, $term, $term, $term, $term);
+            $where[] = '(f.name LIKE ? OR f.city LIKE ? OR f.street LIKE ? OR f.zip LIKE ? OR f.subcategory LIKE ? OR f.department LIKE ?)';
+            array_push($args, $term, $term, $term, $term, $term, $term);
         }
         $sql = self::SELECT . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY f.name';
         $st = $this->db->prepare($sql);
@@ -136,6 +140,9 @@ final class FacilityController
             'contactPhone' => $this->opt($v, $body, 'contactPhone', 60, '/^[0-9+()\/\s.\-]*$/'),
             'contactEmail' => $this->opt($v, $body, 'contactEmail', 190),
             'note' => $this->opt($v, $body, 'note', 4000),
+            'department' => $this->opt($v, $body, 'department', 120),
+            'subcategory' => $this->opt($v, $body, 'subcategory', 120),
+            'url' => $this->opt($v, $body, 'url', 500, '#^https?://[^\s<>"]+$#i'),
             'externalId' => $import ? $this->opt($v, $body, 'externalId', 120) : null,
             'source' => $import ? 'import' : 'manual',
             'importBatchId' => $import ? ($body['importBatchId'] ?? null) : null,
@@ -178,8 +185,9 @@ final class FacilityController
     public function insert(array $data, int $actor): int
     {
         $this->db->prepare('INSERT INTO facilities (name, category_id, street, zip, city, location, regbez, kreis, gemeinde, plz5,
-            contact_person, contact_function, contact_phone, contact_email, note, normalized_key, external_id, source, import_batch_id, created_by, updated_by)
-            VALUES (?,?,?,?,?, ST_GeomFromText(?), ?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?)')
+            contact_person, contact_function, contact_phone, contact_email, note, normalized_key, department, subcategory, url,
+            external_id, source, import_batch_id, created_by, updated_by)
+            VALUES (?,?,?,?,?, ST_GeomFromText(?), ?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?, ?,?)')
             ->execute([...$this->columns($data), $data['externalId'], $data['source'], $data['importBatchId'], $actor, $actor]);
         $id = (int) $this->db->lastInsertId();
         $this->saveHazards($id, $data['hazards']);
@@ -191,7 +199,8 @@ final class FacilityController
     {
         $this->db->prepare('UPDATE facilities SET name = ?, category_id = ?, street = ?, zip = ?, city = ?, location = ST_GeomFromText(?),
             regbez = ?, kreis = ?, gemeinde = ?, plz5 = ?, contact_person = ?, contact_function = ?, contact_phone = ?, contact_email = ?,
-            note = ?, normalized_key = ?, external_id = COALESCE(?, external_id), updated_at = UTC_TIMESTAMP(), updated_by = ? WHERE id = ?')
+            note = ?, normalized_key = ?, department = ?, subcategory = ?, url = ?,
+            external_id = COALESCE(?, external_id), updated_at = UTC_TIMESTAMP(), updated_by = ? WHERE id = ?')
             ->execute([...$this->columns($data), $data['externalId'], $actor, $id]);
         $this->saveHazards($id, $data['hazards']);
     }
@@ -205,6 +214,7 @@ final class FacilityController
             $a['regbez'], $a['kreis'], $a['gemeinde'], $a['plz5'],
             $d['contactPerson'], $d['contactFunction'], $d['contactPhone'], $d['contactEmail'], $d['note'],
             Normalize::facilityKey($d['name'], $d['zip'], $d['street']),
+            $d['department'], $d['subcategory'], $d['url'],
         ];
     }
 
@@ -277,6 +287,7 @@ final class FacilityController
     {
         return [
             'id' => (int) $r['id'], 'name' => $r['name'], 'categoryId' => (int) $r['category_id'],
+            'department' => $r['department'] ?? null, 'subcategory' => $r['subcategory'] ?? null, 'url' => $r['url'] ?? null,
             'address' => ['street' => $r['street'], 'zip' => $r['zip'], 'city' => $r['city']],
             'location' => ['lon' => round((float) $r['lon'], 7), 'lat' => round((float) $r['lat'], 7)],
             'admin' => ['regbez' => $r['regbez'], 'kreis' => $r['kreis'], 'gemeinde' => $r['gemeinde'], 'plz5' => $r['plz5']],

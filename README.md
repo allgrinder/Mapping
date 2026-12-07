@@ -170,6 +170,13 @@ zeigt je Dienst den Status und die Fehlerursache. Die Layer der Hochwassergefahr
 werden aus den GetCapabilities ermittelt (HQhäufig/HQ100/HQextrem); bei Bedarf über `HWGK_LAYER_HQ100` usw. festlegen.
 
 ## Import & Export (Stufe 3)
+- **Erfassungsliste des Ministeriums:** Abteilung · Kategorie · Unterkategorie · Einrichtung · Strasse · Postleitzahl · Ort · URL ·
+  *betroffen bei Krisenszenario* (je Szenario eine Spalte ja/nein) · *Notfallkontakt* (Ansprechperson, Funktion, Telefon, E-Mail) ·
+  Hinweis. Die zweizeilige Überschrift mit verbundenen Zellen wird erkannt; Szenario-Spalten werden auch bei abweichender
+  Benennung zugeordnet („längerer Stromausfall (Black-out)“ → „Langanhaltender Stromausfall“). Fehlende Kategorien (und
+  Szenario-Spalten ohne Gegenstück) lassen sich in der Vorschau per Knopf anlegen. Export und Vorlage nutzen dasselbe Format,
+  dahinter technische Spalten (ID, Koordinaten, Gebiete) – eine exportierte Liste lässt sich bearbeiten und wieder einlesen.
+- Ohne Koordinatenspalten ermittelt „Standorte per Adresssuche ermitteln“ die Lage (1 Adresse/s, braucht Internet bzw. `OUTBOUND_PROXY`).
 - Formate: `.xlsx` (Excel 2007+) und CSV (Trennzeichen `;` `,` Tab, UTF-8 oder Windows-1252). Altes `.xls` bitte vorher in Excel als `.xlsx` speichern.
 - Höchstens 5000 Zeilen je Import (`ImportController::MAX_ROWS`), Datei bis 15 MB. Die Datei wird nur im Browser gelesen; an den Server gehen ausschließlich die geprüften Datensätze als JSON.
 - Eine Vorlage mit den Spalten und den gültigen Kategorien/Szenarien gibt es unter *Vorlage herunterladen*.

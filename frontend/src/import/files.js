@@ -23,13 +23,36 @@ export async function readTableFile(file) {
   return { sheets: [{ name: 'CSV', rows: parseCsv(text) }] };
 }
 
-/** Schreibt eine Tabelle als .xlsx (Kopfzeile fixiert). Zellen werden als Werte geschrieben, nie als Formeln. */
-export async function downloadXlsx(fileName, header, rows, sheet = 'Einrichtungen', extraSheets = []) {
+/**
+ * Schreibt eine Tabelle als .xlsx (Kopf fixiert). Zellen werden als Werte geschrieben, nie als Formeln.
+ * groups (optional): Gruppenüberschrift je Spalte ('' = keine) → zweizeiliger Kopf mit verbundenen Zellen wie in der
+ * Erfassungsliste: Gruppen über ihre Spalten, Einzelspalten über beide Kopfzeilen.
+ */
+export async function downloadXlsx(fileName, header, rows, sheet = 'Einrichtungen', extraSheets = [], groups = null) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  const bold = (v) => ({ value: v, fontWeight: 'bold' });
+  const head = (v, extra = {}) => ({ value: v, fontWeight: 'bold', wrap: true, alignVertical: 'center', ...extra });
   const toCells = (r) => r.map((v) => (v === null || v === undefined || v === '' ? null : typeof v === 'number' ? { value: v, type: Number } : { value: String(v), type: String }));
-  const sheets = [{ sheet, data: [header.map(bold), ...rows.map(toCells)], stickyRowsCount: 1, columns: header.map((t) => ({ width: Math.min(40, Math.max(10, String(t).length + 4)) })) },
-    ...extraSheets.map((s) => ({ sheet: s.sheet, data: [s.header.map(bold), ...s.rows.map(toCells)] }))];
+  let headRows = [header.map((t) => head(t))];
+  if (groups && groups.some(Boolean)) {
+    const top = [];
+    const bottom = [];
+    for (let i = 0; i < header.length; i++) {
+      if (!groups[i]) {
+        top.push(head(header[i], { rowSpan: 2 }));
+        bottom.push(null);
+      } else {
+        let n = 1;
+        while (i + n < header.length && groups[i + n] === groups[i]) n++;
+        top.push(head(groups[i], { columnSpan: n, align: 'center' }), ...Array(n - 1).fill(null));
+        bottom.push(...header.slice(i, i + n).map((t) => head(t)));
+        i += n - 1;
+      }
+    }
+    headRows = [top, bottom];
+  }
+  const sheets = [{ sheet, data: [...headRows, ...rows.map(toCells)], stickyRowsCount: headRows.length,
+    columns: header.map((t) => ({ width: Math.min(40, Math.max(10, String(t).length + 4)) })) },
+    ...extraSheets.map((s) => ({ sheet: s.sheet, data: [s.header.map((t) => head(t)), ...s.rows.map(toCells)] }))];
   const blob = await writeXlsxFile(sheets).toBlob();
   download(fileName, blob);
 }

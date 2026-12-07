@@ -11,12 +11,12 @@ import { facilityKey } from '../import/core.js';
 
 const KEY = 'kl-demo-v1';
 const SYMBOLS = ['cap', 'cross', 'flask', 'box', 'building', 'shield', 'wave', 'rain', 'fire', 'wind', 'power', 'hazard'];
-const AREA_WIDE = ['Langanhaltender Stromausfall', 'Cyberangriff'];
+const AREA_WIDE = ['Langanhaltender Stromausfall', 'Cyberangriff', 'Epidemische Lage (Pandemie)'];
 const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 
 function seed() {
   const cat = [['Hochschulen', '#2F6FDE', 'cap'], ['Universitätskliniken', '#D0364F', 'cross'], ['Außeruniversitäre Forschungseinrichtungen', '#7A4BD6', 'flask'], ['Archive (inkl. Landesarchiv)', '#A8620A', 'box']];
-  const scen = [['Hochwasser', '#2F6FDE', 'wave'], ['Starkregen', '#1F7A8C', 'rain'], ['Waldbrand', '#C2410C', 'fire'], ['Sturm', '#5B6472', 'wind'], ['Langanhaltender Stromausfall', '#A16207', 'power'], ['Gefahrstoffunfall', '#7A4BD6', 'hazard'], ['Cyberangriff', '#334155', 'shield']];
+  const scen = [['Hochwasser', '#2F6FDE', 'wave'], ['Starkregen', '#1F7A8C', 'rain'], ['Waldbrand', '#C2410C', 'fire'], ['Sturm', '#5B6472', 'wind'], ['Langanhaltender Stromausfall', '#A16207', 'power'], ['Gefahrstoffunfall', '#7A4BD6', 'hazard'], ['Cyberangriff', '#334155', 'shield'], ['Epidemische Lage (Pandemie)', '#1E7F46', 'cross']];
   const md = (list, wide) => list.map(([name, color, symbol], i) => ({ id: i + 1, name, color, symbol, sortOrder: (i + 1) * 10, active: true, ...(wide ? { areaWide: AREA_WIDE.includes(name) } : {}), updatedAt: now() }));
   return {
     seq: 100,
@@ -39,6 +39,10 @@ function load() {
       s.facilities ??= [];
       // ältere Demo-Stände: Kennzeichen „flächig“ nachtragen (wie Migration 005)
       for (const x of s.scenarios) x.areaWide ??= AREA_WIDE.includes(x.name);
+      // wie Migration 006: Pandemie-Szenario ergänzen
+      if (!s.scenarios.some((x) => x.name === 'Epidemische Lage (Pandemie)')) {
+        s.scenarios.push({ id: ++s.seq, name: 'Epidemische Lage (Pandemie)', color: '#1E7F46', symbol: 'cross', sortOrder: Math.max(0, ...s.scenarios.map((x) => x.sortOrder)) + 10, active: true, areaWide: true, updatedAt: now() });
+      }
       return s;
     }
   } catch { /* neu anlegen */ }
@@ -277,6 +281,8 @@ async function validateFacility(b) {
   if (typeof b?.city !== 'string' || b.city.trim().length < 2) errs.city = 'Pflichtfeld (Text erwartet).';
   if (b?.zip && !/^\d{5}$/.test(b.zip)) errs.zip = 'Ungültiges Format.';
   if (b?.contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.contactEmail)) errs.contactEmail = 'Keine gültige E-Mail-Adresse.';
+  if (b?.url && (!/^https?:\/\/[^\s<>"]+$/i.test(b.url) || b.url.length > 500)) errs.url = 'Ungültiges Format.';
+  for (const k of ['department', 'subcategory']) if (b?.[k] && String(b[k]).trim().length > 120) errs[k] = 'Länge muss zwischen 0 und 120 Zeichen liegen.';
   if (!Array.isArray(b?.hazards) || b.hazards.some((h) => !db.scenarios.some((s) => s.id === h))) errs.hazards = 'Ungültige Szenarien.';
   const lon = Number(b?.location?.lon), lat = Number(b?.location?.lat);
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) errs.location = 'Bitte den Standort auf der Karte setzen.';
@@ -290,6 +296,7 @@ async function validateFacility(b) {
     hazards: [...new Set(b.hazards)],
     contact: { person: b.contactPerson || null, function: b.contactFunction || null, phone: b.contactPhone || null, email: b.contactEmail || null },
     note: b.note || null,
+    department: b.department?.trim() || null, subcategory: b.subcategory?.trim() || null, url: b.url?.trim() || null,
   };
 }
 
