@@ -1,15 +1,15 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>KRITIS-MariaDB</Name>
-  <Repository>mariadb:10.11</Repository>
-  <Registry>https://hub.docker.com/_/mariadb</Registry>
+  <Repository>ghcr.io/allgrinder/mariadb:10.11</Repository>
+  <Registry>https://github.com/allgrinder/Mapping/pkgs/container/mariadb</Registry>
   <Network>bridge</Network>
   <MyIP/>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
   <Support>https://github.com/allgrinder/Mapping/issues</Support>
   <Project>https://mariadb.org</Project>
-  <Overview>Datenbank für die KRITIS-Lagekarte (offizielles MariaDB-Image 10.11 LTS). Legt beim ersten Start die Datenbank „kritis“ und den Benutzer „kritis“ an.[br][br]
+  <Overview>Datenbank für die KRITIS-Lagekarte (offizielles MariaDB-Image 10.11 LTS, gespiegelt nach GitHub Packages). Legt beim ersten Start die Datenbank „kritis“ und den Benutzer „kritis“ an.[br][br]
 Zuerst dieses Template installieren, dann „KRITIS-Lagekarte“ mit Datenbank-Host = IP des Unraid-Servers, Port 3307 und demselben Datenbank-Passwort.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI/>

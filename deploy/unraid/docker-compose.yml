@@ -34,7 +34,7 @@ services:
       db: { condition: service_healthy }
 
   db:
-    image: mariadb:10.11
+    image: ${KRITIS_DB_IMAGE:-ghcr.io/allgrinder/mariadb:10.11}
     container_name: kritis-db
     restart: unless-stopped
     environment:

@@ -47,3 +47,55 @@ jobs:
             org.opencontainers.image.title=KRITIS-Lagekarte NRW
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # MariaDB nach GitHub spiegeln und ein Offline-Paket (beide Images als eine Datei) als Release bereitstellen.
+  # Für Server, deren Docker nicht direkt ins Internet kommt: Datei per curl/Browser laden, dann `docker load`.
+  offline:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      MARIADB: mariadb:10.11
+    steps:
+      - name: Namen (Kleinbuchstaben)
+        id: name
+        run: |
+          echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+          echo "app=ghcr.io/${GITHUB_REPOSITORY,,}:latest" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: MariaDB nach GitHub spiegeln
+        run: |
+          MIRROR="ghcr.io/${{ steps.name.outputs.owner }}/mariadb:10.11"
+          docker pull "$MARIADB"
+          # Label verknüpft das Paket mit diesem Repository (Sichtbarkeit/Berechtigungen wie das Repository)
+          printf 'FROM %s\nLABEL org.opencontainers.image.source=%s/%s\n' "$MARIADB" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" \
+            | docker build -t "$MIRROR" -
+          docker push "$MIRROR"
+          echo "MIRROR=$MIRROR" >> "$GITHUB_ENV"
+
+      - name: Offline-Paket bauen
+        run: |
+          docker pull "${{ steps.name.outputs.app }}"
+          docker save "${{ steps.name.outputs.app }}" "$MIRROR" | gzip -6 > kritis-images.tar.gz
+          sha256sum kritis-images.tar.gz > kritis-images.tar.gz.sha256
+          ls -lh kritis-images.tar.gz
+          cat kritis-images.tar.gz.sha256
+
+      - name: Als Release „offline-latest“ veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete offline-latest --yes --cleanup-tag || true
+          gh release create offline-latest kritis-images.tar.gz kritis-images.tar.gz.sha256 \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Offline-Paket (Docker-Images)" \
+            --notes "Enthält ${{ steps.name.outputs.app }} und $MIRROR (Stand ${GITHUB_SHA::7}). Einlesen: docker load -i kritis-images.tar.gz"

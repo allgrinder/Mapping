@@ -52,6 +52,16 @@ Das Image baut GitHub bei jedem Push automatisch (`.github/workflows/docker.yml`
 3. *Add Container → Template „KRITIS-Lagekarte“*: Datenbank-Host = IP des Unraid-Servers, Port 3307, dasselbe Datenbank-Passwort → *Apply*.
 4. *Docker → KRITIS-Lagekarte → Logs*: Initialpasswort für `admin`. Aufruf über *WebUI* bzw. `http://<unraid-ip>:8085`.
 
+**Docker kommt nicht ins Internet (z. B. nur über einen Proxy)?** Beide Images gibt es als eine Datei – laden, wo es geht
+(Shell mit Proxy, Browser), dann einlesen; Docker selbst braucht dafür kein Internet:
+```
+curl -L -o /mnt/user/appdata/kritis-images.tar.gz \
+  https://github.com/allgrinder/Mapping/releases/download/offline-latest/kritis-images.tar.gz
+docker load -i /mnt/user/appdata/kritis-images.tar.gz
+```
+Danach starten beide Templates ohne Download. Die App selbst holt Grenzen, PLZ und Warnungen über die Template-Einstellung
+„Ausgehender Proxy“ (`OUTBOUND_PROXY`).
+
 Aktualisieren: *Docker → Check for Updates* bzw. *Force Update* beim Container KRITIS-Lagekarte.
 
 **Unraid mit Docker Compose Manager (Alternative):** Plugin „Docker Compose Manager“ → *Add New Stack* „kritis“ →
