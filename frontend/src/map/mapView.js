@@ -12,6 +12,7 @@ import { Fill, Stroke, Style } from 'ol/style.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import ScaleLine from 'ol/control/ScaleLine.js';
 import { defaults as defaultInteractions } from 'ol/interaction/defaults.js';
+import { getRenderPixel } from 'ol/render.js';
 import { api } from '../api.js';
 import { UTM, utmProjection } from './projection.js';
 import * as S from './styles.js';
@@ -91,6 +92,45 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
     });
   }
 
+  // Ebenen, deren Daten über NRW hinausreichen (Warngebiete, Hochwasser-WMS, PLZ), an der Landesgrenze abschneiden
+  const clipCache = { res: null, rings: null };
+  const landRings = (res) => {
+    if (clipCache.res === res && clipCache.rings) return clipCache.rings;
+    const feats = layers.land.getSource().getFeatures();
+    if (!feats.length) return null;
+    const rings = [];
+    for (const f of feats) {
+      const g = f.getGeometry()?.simplify(res * 0.5);
+      if (!g) continue;
+      const polys = g.getType() === 'Polygon' ? [g.getCoordinates()] : g.getType() === 'MultiPolygon' ? g.getCoordinates() : [];
+      for (const poly of polys) rings.push(...poly);
+    }
+    Object.assign(clipCache, { res, rings });
+    return rings;
+  };
+  const clipToNrw = (layer) => {
+    if (!layer) return;
+    let clipped = false;
+    layer.on('prerender', (e) => {
+      const rings = landRings(e.frameState.viewState.resolution);
+      clipped = Boolean(rings);
+      if (!rings) return; // Landesgrenze noch nicht geladen → ungeschnitten zeichnen
+      const ctx = e.context;
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of rings) {
+        ring.forEach((coord, i) => {
+          const [x, y] = getRenderPixel(e, map.getPixelFromCoordinate(coord));
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        });
+        ctx.closePath();
+      }
+      ctx.clip('evenodd');
+    });
+    layer.on('postrender', (e) => { if (clipped) e.context.restore(); clipped = false; });
+  };
+  layers.land.getSource().on('featuresloadend', () => { clipCache.rings = null; map?.render(); });
+
   const view = new View({
     projection,
     extent: cfg.viewExtent,
@@ -115,6 +155,7 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
     const leftPad = target.getBoundingClientRect().width > 900 ? 404 : 16;
     view.fit([280000, 5570000, 540000, 5830000], { padding: fitPadding || [24, 96, 24, leftPad], duration });
   };
+  for (const id of ['warn', 'flood', 'plz2', 'plz5']) clipToNrw(layers[id]);
   map.once('change:size', () => fitNrw());
   fitNrw();
   map.on('moveend', () => onScale?.(view.getResolution()));

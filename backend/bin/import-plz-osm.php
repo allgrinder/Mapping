@@ -131,6 +131,13 @@ try {
         if ($last && !str_starts_with((string) $last['source'], 'OpenStreetMap')) {
             exit(0); // andere (z. B. amtliche) PLZ-Daten: nicht automatisch ersetzen
         }
+        if ($last && !str_contains((string) $last['source'], BoundaryImporter::CLIPPED_MARK) && is_file($saved)) {
+            // ältere Installation: Vorrat einmalig neu einlesen, damit die Flächen auf NRW zugeschnitten werden
+            $osmBase = json_decode((string) file_get_contents($saved), true)['osmBase'] ?? null;
+            $say('PLZ-Gebiete werden auf die Landesgrenze zugeschnitten …');
+            $importer->importPlz($saved, null, 'OpenStreetMap (boundary=postal_code' . ($osmBase ? ', Stand ' . substr($osmBase, 0, 10) : '') . ')');
+            exit(0);
+        }
         if ($last && strtotime($last['imported_at'] . ' UTC') > time() - max(1, (int) $svc['refresh_days']) * 86400) {
             exit(0); // Vorrat aktuell genug
         }

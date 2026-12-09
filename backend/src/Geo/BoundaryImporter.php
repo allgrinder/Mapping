@@ -14,6 +14,9 @@ final class BoundaryImporter
     /** @var callable(string):void */
     private $log;
 
+    /** Kennzeichen in boundary_imports.source: PLZ-Flächen sind auf die Landesgrenze zugeschnitten. */
+    public const CLIPPED_MARK = ' · auf NRW zugeschnitten';
+
     public function __construct(private PDO $db, private array $config, ?callable $log = null)
     {
         $this->log = $log ?? static fn (string $m) => null;
@@ -75,6 +78,7 @@ final class BoundaryImporter
         if ($source !== null) {
             $cfg['source'] = $source;
         }
+        $cfg['source'] .= self::CLIPPED_MARK;
         if (!$this->db->query("SELECT 1 FROM boundaries WHERE level = 'land' LIMIT 1")->fetchColumn()) {
             throw new RuntimeException('Bitte zuerst die Verwaltungsgrenzen (DVG) importieren – sie werden zum Zuschnitt auf NRW benötigt.');
         }
@@ -143,8 +147,30 @@ final class BoundaryImporter
         // exakter Zuschnitt: nur Gebiete, die NRW berühren
         $this->db->exec("DELETE b FROM boundaries b JOIN boundaries l ON l.level = 'land'
             WHERE b.level = '$level' AND NOT (MBRIntersects(b.geom, l.geom) AND ST_Intersects(b.geom, l.geom))");
+        $this->clipToLand($level);
         $n = (int) $this->db->query("SELECT COUNT(*) FROM boundaries WHERE level = '$level'")->fetchColumn();
         $this->recordImport($level, $cfg, $n);
+        return $n;
+    }
+
+    /**
+     * Schneidet Gebiete, die über die Landesgrenze ragen, auf NRW zu – sonst zeigt die Karte
+     * PLZ-Flächen in Niedersachsen, Hessen, den Niederlanden usw. Liefert das Datenbank-
+     * Ergebnis keine Fläche (Rundungsfälle), bleibt das Original stehen.
+     */
+    private function clipToLand(string $level): int
+    {
+        $ids = $this->db->query("SELECT b.id FROM boundaries b JOIN boundaries l ON l.level = 'land'
+            WHERE b.level = " . $this->db->quote($level) . " AND NOT ST_Within(b.geom, l.geom)")->fetchAll(PDO::FETCH_COLUMN);
+        $clip = $this->db->prepare("SET @c = (SELECT ST_Intersection(b.geom, l.geom) FROM boundaries b JOIN boundaries l ON l.level = 'land' WHERE b.id = ?)");
+        $upd = $this->db->prepare("UPDATE boundaries SET geom = @c WHERE id = ? AND @c IS NOT NULL
+            AND ST_GeometryType(@c) IN ('POLYGON', 'MULTIPOLYGON') AND NOT ST_IsEmpty(@c)");
+        $n = 0;
+        foreach ($ids as $id) {
+            $clip->execute([$id]);
+            $upd->execute([$id]);
+            $n += $upd->rowCount();
+        }
         return $n;
     }
 

@@ -1,5 +1,24 @@
 import { Fill, Stroke, Style, Text } from 'ol/style.js';
 
+/**
+ * Beschriftungspunkt eines Gebiets: innerer Punkt der größten Teilfläche. Ohne das schreibt OpenLayers den Namen in
+ * jede Teilfläche eines MultiPolygons (z. B. „KÖLN“ mehrfach). Wird je Feature einmal berechnet.
+ */
+export function labelPoint(f) {
+  let p = f.get('__labelPt');
+  if (p === undefined) {
+    const g = f.getGeometry();
+    if (g?.getType() === 'Polygon') p = g.getInteriorPoint();
+    else if (g?.getType() === 'MultiPolygon') {
+      const parts = g.getPolygons();
+      p = parts.length ? parts.reduce((a, b) => (b.getArea() > a.getArea() ? b : a)).getInteriorPoint() : null;
+    } else p = null;
+    f.set('__labelPt', p, true);
+  }
+  return p;
+}
+const labelGeom = (f) => labelPoint(f) || f.getGeometry();
+
 // Farben werden aus den CSS-Variablen des aktuellen Themes gelesen (hell/dunkel).
 export function themeColors() {
   const cs = getComputedStyle(document.getElementById('app'));
@@ -31,38 +50,42 @@ export function landFillStyle(c) {
 
 export function regbezStyle(c) {
   const line = new Stroke({ color: c.rbLine, width: 1.6, lineDash: [8, 5], lineCap: 'round' });
-  return (f, res) => new Style({
-    stroke: line,
-    text: res < 900 ? new Text({
+  const lineStyle = new Style({ stroke: line });
+  return (f, res) => (res < 900 ? [lineStyle, new Style({
+    geometry: labelGeom,
+    text: new Text({
       text: String(f.get('name') || '').toUpperCase(),
       font: `700 11px ${FONT}`, fill: new Fill({ color: c.rbLine }),
       stroke: new Stroke({ color: c.land, width: 3 }), overflow: true,
-    }) : undefined,
-  });
+    }),
+  })] : lineStyle);
 }
 
 export function kreisStyle(c) {
   const line = new Stroke({ color: c.kreisLine, width: 1.1, lineDash: [2, 4], lineCap: 'round' });
-  return (f, res) => new Style({
-    stroke: line,
-    text: res < 160 ? new Text({ text: f.get('name'), font: `500 12px ${FONT}`, fill: new Fill({ color: c.label }), stroke: new Stroke({ color: c.land, width: 3 }) }) : undefined,
-  });
+  const lineStyle = new Style({ stroke: line });
+  return (f, res) => (res < 160 ? [lineStyle, new Style({
+    geometry: labelGeom,
+    text: new Text({ text: f.get('name'), font: `500 12px ${FONT}`, fill: new Fill({ color: c.label }), stroke: new Stroke({ color: c.land, width: 3 }) }),
+  })] : lineStyle);
 }
 
 export function plz2Style(c) {
   const line = new Stroke({ color: c.accent, width: 1.2 });
-  return (f) => new Style({
-    stroke: line,
+  const lineStyle = new Style({ stroke: line });
+  return (f) => [lineStyle, new Style({
+    geometry: labelGeom,
     text: new Text({ text: f.get('code'), font: `700 22px ${FONT}`, fill: new Fill({ color: withAlpha(c.accent, 0.6) }), overflow: true }),
-  });
+  })];
 }
 
 export function plz5Style(c) {
   const line = new Stroke({ color: withAlpha(c.accent, 0.7), width: 0.8 });
-  return (f) => new Style({
-    stroke: line,
+  const lineStyle = new Style({ stroke: line });
+  return (f) => [lineStyle, new Style({
+    geometry: labelGeom,
     text: new Text({ text: f.get('code'), font: `600 12px ${FONT}`, fill: new Fill({ color: c.accent }), stroke: new Stroke({ color: c.land, width: 3 }) }),
-  });
+  })];
 }
 
 function withAlpha(hex, a) {
