@@ -62,7 +62,12 @@ docker load -i /mnt/user/appdata/kritis-images.tar.gz
 Danach starten beide Templates ohne Download. Die App selbst holt Grenzen, PLZ und Warnungen über die Template-Einstellung
 „Ausgehender Proxy“ (`OUTBOUND_PROXY`).
 
-Aktualisieren: *Docker → Check for Updates* bzw. *Force Update* beim Container KRITIS-Lagekarte.
+Aktualisieren: *Docker → Check for Updates* bzw. *Force Update* beim Container KRITIS-Lagekarte. Jeder Push baut
+`ghcr.io/allgrinder/mapping:latest` neu; Unraid erkennt das über den Docker-Proxy (Einstellung des Docker-Dienstes).
+**Automatisch:** Plugin „CA Auto Update Applications“ (Apps) → *Docker Auto Update Settings* → KRITIS-Lagekarte auf *Yes*,
+Zeitplan z. B. täglich nachts. Einstellungen und Daten (Template, `storage/`, Datenbank) bleiben dabei erhalten; Migrationen
+laufen beim Start. Die MariaDB nicht automatisch aktualisieren (fester Tag `10.11`). Das Template selbst wird nicht neu
+geladen – Änderungen daran (neue Felder) erscheinen erst nach erneutem Hinzufügen über *Add Container*.
 
 **Unraid mit Docker Compose Manager (Alternative):** Plugin „Docker Compose Manager“ → *Add New Stack* „kritis“ →
 Inhalt von `deploy/unraid/docker-compose.yml` einfügen, unter *Edit Env* `deploy/unraid/env.example` einfügen, Passwörter ändern → *Compose Up*.
