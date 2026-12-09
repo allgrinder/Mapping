@@ -50,18 +50,17 @@ final class BoundaryTest extends TestCase
         $this->assertCount(4, $this->codes('gemeinde'));
     }
 
-    public function testPlzAreClippedToNrwMergedAndPlz2Derived(): void
+    public function testPlzAreClippedToNrwAndMerged(): void
     {
         $this->importAll();
         $this->assertSame(['40210', '40211', '50667'], $this->codes('plz5'), 'außerhalb NRW (35037, 80331) entfernt, 50667 ragt hinein und bleibt');
         $type = self::$db->query("SELECT ST_GeometryType(geom) FROM boundaries WHERE level='plz5' AND code='40211'")->fetchColumn();
         $this->assertSame('MULTIPOLYGON', strtoupper((string) $type), 'Dubletten werden zu einem Gebiet zusammengefasst');
-        $this->assertSame(['40', '50'], $this->codes('plz2'));
+        $this->assertSame([], $this->codes('plz2'), '2-stellige Leitregionen werden nicht mehr angelegt');
         $this->assertSame('Düsseldorf', self::$db->query("SELECT name FROM boundaries WHERE level='plz5' AND code='40210'")->fetchColumn());
         $outside = fn (string $lvl, string $code) => (int) self::$db->query("SELECT NOT ST_Within(b.geom, ST_Buffer(l.geom, 0.000001)) FROM boundaries b JOIN boundaries l ON l.level = 'land'
             WHERE b.level = '$lvl' AND b.code = '$code'")->fetchColumn();
         $this->assertSame(0, $outside('plz5', '50667'), 'der Teil jenseits der Landesgrenze wird abgeschnitten');
-        $this->assertSame(0, $outside('plz2', '50'));
         $this->assertStringEndsWith('auf NRW zugeschnitten', (string) self::$db->query("SELECT source FROM boundary_imports WHERE level='plz5'")->fetchColumn());
     }
 

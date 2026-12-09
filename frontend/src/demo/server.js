@@ -410,7 +410,7 @@ async function buildArea(def) {
     if (!codes.length || codes.length > 60 || codes.some((c) => typeof c !== 'string')) bad('Bitte ein Gebiet auswählen.');
     const fc = await staticJson(`boundaries-${def.level}.json`, null);
     const feats = codes.map((c) => fc?.features?.find((x) => x.properties.code === c) || bad('Das gewählte Gebiet ist nicht vorhanden.'));
-    const [one, many] = { regbez: ['Regierungsbezirk', 'Regierungsbezirke'], kreis: ['Kreis/Stadt', 'Kreise/Städte'], gemeinde: ['Gemeinde', 'Gemeinden'], plz5: ['PLZ', 'PLZ-Gebiete'], plz2: ['PLZ-Region', 'PLZ-Regionen'] }[def.level];
+    const [one, many] = { regbez: ['Regierungsbezirk', 'Regierungsbezirke'], kreis: ['Kreis/Stadt', 'Kreise/Städte'], gemeinde: ['Gemeinde', 'Gemeinden'], plz5: ['PLZ', 'PLZ-Gebiete'] }[def.level];
     const names = feats.map((f) => f.properties.name);
     // Demo: Flächen als MultiPolygon zusammenfassen (der Server vereinigt sie exakt per ST_Union)
     const polys = feats.flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates));

@@ -84,7 +84,7 @@ try {
         $say('PLZ-Gebiete aus ' . basename($plz[0]) . ' …');
         $osm = basename($plz[0]) === 'plz-osm-nrw.geojson';
         $base = $osm ? (json_decode((string) file_get_contents($plz[0]), true)['osmBase'] ?? null) : null;
-        $importer->importPlz($plz[0], null, $osm ? 'OpenStreetMap (boundary=postal_code' . ($base ? ', Stand ' . substr($base, 0, 10) : '') . ')' : null);
+        $importer->importPlz($plz[0], $osm ? 'OpenStreetMap (boundary=postal_code' . ($base ? ', Stand ' . substr($base, 0, 10) : '') . ')' : null);
     }
 } catch (Throwable $e) {
     // Die App läuft auch ohne Grenzen (Karte ohne politische Ebene); Fehler nur melden

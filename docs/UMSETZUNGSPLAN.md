@@ -69,7 +69,7 @@ MariaDB 10.11 hat `ST_Within`, `ST_Intersects`, `ST_Buffer`, aber **kein `ST_Tra
 - **categories / scenarios**: `id`, `name`, `color`, `symbol`, `sort_order`, `active`, Metadaten.
 - **facilities**: `id`, `name`, `category_id`, `street`, `zip`, `city`, `location POINT NOT NULL` (SPATIAL INDEX), `regbez`, `kreis`, `gemeinde`, `plz5` (indexiert, per Point-in-Polygon beim Speichern), `contact_person/function/phone/email`, `note`, Metadaten; Stufe 3: `external_id`, `normalized_key` (Index), `source`, `import_batch_id`. FULLTEXT auf name/city.
 - **facility_hazards**: `facility_id`, `scenario_id` (n:m).
-- **boundaries**: `id`, `level` (`regbez|kreis|gemeinde|plz2|plz5`), `code`, `name`, `parent_codes` (JSON), `geom GEOMETRY NOT NULL` (SPATIAL INDEX), `source`, `license`, `imported_at`.
+- **boundaries**: `id`, `level` (`regbez|kreis|gemeinde|plz5`), `code`, `name`, `parent_codes` (JSON), `geom GEOMETRY NOT NULL` (SPATIAL INDEX), `source`, `license`, `imported_at`.
 - **events**: `id`, `name`, `occurred_at`, `geom`, `buffer_m`, `buffer_geom`, `definition` (JSON), `result_snapshot` (JSON), Metadaten.
 - **audit_log**, **rate_limits** (TTL per Cleanup-Job/Abfrage).
 

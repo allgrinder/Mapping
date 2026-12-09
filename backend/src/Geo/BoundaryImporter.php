@@ -72,7 +72,7 @@ final class BoundaryImporter
 
     /** @return array<string,int> */
     /** @param ?string $source Herkunftsangabe (z. B. mit Datenstand); sonst aus config/boundaries.php */
-    public function importPlz(string $plz5File, ?string $plz2File = null, ?string $source = null): array
+    public function importPlz(string $plz5File, ?string $source = null): array
     {
         $cfg = $this->config['plz'];
         if ($source !== null) {
@@ -83,11 +83,9 @@ final class BoundaryImporter
             throw new RuntimeException('Bitte zuerst die Verwaltungsgrenzen (DVG) importieren – sie werden zum Zuschnitt auf NRW benötigt.');
         }
         $result = ['plz5' => $this->importPlzFile($plz5File, 'plz5', 5, $cfg)];
-        if ($plz2File !== null) {
-            $result['plz2'] = $this->importPlzFile($plz2File, 'plz2', 2, $cfg);
-        } else {
-            $result['plz2'] = $this->derivePlz2($cfg);
-        }
+        // 2-stellige Leitregionen werden nicht mehr geführt – Altbestand entfernen
+        $this->db->exec("DELETE FROM boundaries WHERE level = 'plz2'");
+        $this->db->exec("DELETE FROM boundary_imports WHERE level = 'plz2'");
         foreach ($result as $l => $n) {
             ($this->log)(sprintf('%-8s %4d Gebiete importiert', $l, $n));
         }
@@ -172,29 +170,6 @@ final class BoundaryImporter
             $n += $upd->rowCount();
         }
         return $n;
-    }
-
-    /** PLZ-Leitregionen (2-stellig) durch Vereinigung der 5-stelligen Gebiete. */
-    private function derivePlz2(array $cfg): int
-    {
-        $prefixes = $this->db->query("SELECT DISTINCT LEFT(code, 2) FROM boundaries WHERE level = 'plz5' ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
-        $this->db->beginTransaction();
-        $this->db->exec("DELETE FROM boundaries WHERE level = 'plz2'");
-        $sel = $this->db->prepare("SELECT id FROM boundaries WHERE level = 'plz5' AND code LIKE ? ORDER BY code");
-        foreach ($prefixes as $pre) {
-            $sel->execute([$pre . '%']);
-            $ids = $sel->fetchAll(PDO::FETCH_COLUMN);
-            $this->db->prepare("SET @u = (SELECT geom FROM boundaries WHERE id = ?)")->execute([array_shift($ids)]);
-            $step = $this->db->prepare("SET @u = ST_Union(@u, (SELECT geom FROM boundaries WHERE id = ?))");
-            foreach ($ids as $id) {
-                $step->execute([$id]);
-            }
-            $this->db->prepare("INSERT INTO boundaries (level, code, name, geom, source, license) VALUES ('plz2', ?, ?, @u, ?, ?)")
-                ->execute([$pre, 'PLZ-Region ' . $pre, $cfg['source'], $cfg['license']]);
-        }
-        $this->db->commit();
-        $this->recordImport('plz2', $cfg, count($prefixes));
-        return count($prefixes);
     }
 
     private function deriveLand(array $cfg): void

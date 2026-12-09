@@ -55,7 +55,7 @@ export function warmup(cfg, { demo = false, maxZoom = 4 } = {}) {
     : ['/api/auth/me', '/api/facilities', '/api/categories', '/api/scenarios', '/api/map/config', '/api/events', '/api/boundaries/land', '/api/boundaries/regbez', '/api/boundaries/kreis'];
   // Gemeinden und PLZ-Gebiete (falls importiert) ebenfalls vorhalten – Ebenen, Filter und Lagemodus funktionieren dann offline
   const loaded = new Set((cfg?.boundaries || []).map((b) => b.level));
-  for (const l of ['gemeinde', 'plz5', 'plz2']) {
+  for (const l of ['gemeinde', 'plz5']) {
     if (!loaded.has(l)) continue;
     urls.push(demo ? new URL(`./demo-data/boundaries-${l}.json`, location.href).href : `/api/boundaries/${l}`);
   }

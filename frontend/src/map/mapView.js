@@ -24,7 +24,6 @@ const RES_1_100000 = 28;
 export const OVERLAYS = [
   { id: 'regbez', label: 'Grenzen der Regierungsbezirke', sub: 'Amtliche Verwaltungsgrenzen', on: true },
   { id: 'kreis', label: 'Kreisgrenzen', sub: 'Kreise und kreisfreie Städte', on: false },
-  { id: 'plz2', label: 'PLZ-Gebiete (2-stellig)', sub: 'Leitregionen', on: false },
   { id: 'plz5', label: 'PLZ-Gebiete (5-stellig)', sub: 'Sichtbar ab Maßstab 1:100.000', on: false, maxResolution: RES_1_100000 },
   { id: 'flood', label: 'Hochwassergefahrenkarten', sub: 'HQhäufig, HQ100, HQextrem (LANUK NRW)', on: false, service: true },
   { id: 'warn', label: 'Live-Warnungen', sub: 'MoWaS und DWD', on: true, service: true },
@@ -63,7 +62,6 @@ export async function createMap(target, cfg, { onScale, fitPadding, panel } = {}
     topografisch: null,
     regbez: vector('regbez', S.regbezStyle(c), { zIndex: 20, declutter: true }),
     kreis: vector('kreis', S.kreisStyle(c), { zIndex: 19, declutter: true, visible: false }),
-    plz2: vector('plz2', S.plz2Style(c), { zIndex: 18, declutter: true, visible: false }),
     plz5: vector('plz5', S.plz5Style(c), { zIndex: 17, declutter: true, visible: false, maxResolution: RES_1_100000 }),
     land: vector('land', S.landStyle(c), { zIndex: 30 }),
   };
@@ -194,7 +192,7 @@ export async function createMap(target, cfg, { onScale, fitPadding, panel } = {}
     if (el && typeof ResizeObserver !== 'undefined') (panelObserver = new ResizeObserver(refit)).observe(el);
     if (autoFit) fitNrw();
   });
-  for (const id of ['warn', 'flood', 'plz2', 'plz5']) clipToNrw(layers[id]);
+  for (const id of ['warn', 'flood', 'plz5']) clipToNrw(layers[id]);
   fitNrw();
   map.on('moveend', () => onScale?.(view.getResolution()));
 
@@ -223,7 +221,6 @@ export async function createMap(target, cfg, { onScale, fitPadding, panel } = {}
       layers.politisch.setStyle(S.politicalStyle(c));
       layers.regbez.setStyle(S.regbezStyle(c));
       layers.kreis.setStyle(S.kreisStyle(c));
-      layers.plz2.setStyle(S.plz2Style(c));
       layers.plz5.setStyle(S.plz5Style(c));
       layers.land.setStyle(S.landStyle(c));
     },

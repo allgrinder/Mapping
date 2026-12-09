@@ -70,15 +70,6 @@ export function kreisStyle(c) {
   })] : lineStyle);
 }
 
-export function plz2Style(c) {
-  const line = new Stroke({ color: c.accent, width: 1.2 });
-  const lineStyle = new Style({ stroke: line });
-  return (f) => [lineStyle, new Style({
-    geometry: labelGeom,
-    text: new Text({ text: f.get('code'), font: `700 22px ${FONT}`, fill: new Fill({ color: withAlpha(c.accent, 0.6) }), overflow: true }),
-  })];
-}
-
 export function plz5Style(c) {
   const line = new Stroke({ color: withAlpha(c.accent, 0.7), width: 0.8 });
   const lineStyle = new Style({ stroke: line });

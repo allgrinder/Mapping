@@ -5,10 +5,9 @@ declare(strict_types=1);
  * Importiert Verwaltungsgrenzen und PLZ-Gebiete aus lokalen Dateien.
  *
  *   php bin/import-boundaries.php --dvg=/pfad/dvg2_EPSG25832_Shape.zip
- *   php bin/import-boundaries.php --plz5=/pfad/plz-5stellig.geojson [--plz2=/pfad/plz-2stellig.geojson]
+ *   php bin/import-boundaries.php --plz5=/pfad/plz-5stellig.geojson
  *
- * Bezugsquellen und Lizenzen: config/services.php → boundaries. Ohne --plz2 werden die
- * Leitregionen aus den 5-stelligen Gebieten zusammengesetzt.
+ * Bezugsquellen und Lizenzen: config/services.php → boundaries.
  */
 
 require __DIR__ . '/../vendor/autoload.php';
@@ -17,9 +16,9 @@ use Kritis\Geo\BoundaryImporter;
 use Kritis\Support\Config;
 use Kritis\Support\Database;
 
-$opt = getopt('', ['dvg:', 'plz5:', 'plz2:']);
+$opt = getopt('', ['dvg:', 'plz5:']);
 if (!$opt) {
-    fwrite(STDERR, "Aufruf: php bin/import-boundaries.php --dvg=DATEI.zip|VERZEICHNIS  und/oder  --plz5=DATEI.geojson [--plz2=DATEI.geojson]\n");
+    fwrite(STDERR, "Aufruf: php bin/import-boundaries.php --dvg=DATEI.zip|VERZEICHNIS  und/oder  --plz5=DATEI.geojson\n");
     exit(1);
 }
 $config = Config::load();
@@ -32,7 +31,7 @@ try {
     }
     if (isset($opt['plz5'])) {
         echo "PLZ-Gebiete:\n";
-        $importer->importPlz((string) $opt['plz5'], isset($opt['plz2']) ? (string) $opt['plz2'] : null);
+        $importer->importPlz((string) $opt['plz5']);
     }
     echo "Fertig. Hinweis: Einrichtungen werden beim nächsten Speichern neu zugeordnet.\n";
 } catch (Throwable $e) {

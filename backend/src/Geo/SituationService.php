@@ -18,7 +18,7 @@ final class SituationService
     public const MAX_BUFFER_M = 50000;
     public const MAX_RADIUS_M = 100000;
     public const MAX_AREAS = 60;
-    private const LEVELS = ['regbez', 'kreis', 'gemeinde', 'plz2', 'plz5'];
+    private const LEVELS = ['regbez', 'kreis', 'gemeinde', 'plz5'];
 
     public function __construct(private PDO $db)
     {
@@ -83,7 +83,7 @@ final class SituationService
                     throw $this->invalid('definition', 'Das gewählte Gebiet ist nicht vorhanden.');
                 }
                 $geom = $this->unionBoundaries($level, $codes);
-                $label = ['regbez' => ['Regierungsbezirk', 'Regierungsbezirke'], 'kreis' => ['Kreis/Stadt', 'Kreise/Städte'], 'gemeinde' => ['Gemeinde', 'Gemeinden'], 'plz2' => ['PLZ-Region', 'PLZ-Regionen'], 'plz5' => ['PLZ', 'PLZ-Gebiete']][$level];
+                $label = ['regbez' => ['Regierungsbezirk', 'Regierungsbezirke'], 'kreis' => ['Kreis/Stadt', 'Kreise/Städte'], 'gemeinde' => ['Gemeinde', 'Gemeinden'], 'plz5' => ['PLZ', 'PLZ-Gebiete']][$level];
                 $list = array_map(fn ($c) => $names[$c], $codes);
                 $text = count($list) === 1 ? "{$label[0]} {$list[0]}"
                     : $label[1] . ' ' . (count($list) <= 4 ? implode(', ', $list) : implode(', ', array_slice($list, 0, 3)) . ' und ' . (count($list) - 3) . ' weitere');

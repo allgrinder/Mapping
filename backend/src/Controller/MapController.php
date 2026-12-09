@@ -12,7 +12,7 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 
 final class MapController
 {
-    private const LEVELS = ['land', 'regbez', 'kreis', 'gemeinde', 'plz2', 'plz5'];
+    private const LEVELS = ['land', 'regbez', 'kreis', 'gemeinde', 'plz5'];
 
     public function __construct(private PDO $db, private array $basemaps, private TileService $tiles, private string $cacheDir, private array $services = [])
     {

@@ -111,7 +111,7 @@ Bezugsquellen und Lizenzen stehen in `config/services.php` (→ `boundaries`). D
    php bin/import-boundaries.php --dvg=/pfad/dvg2_EPSG25832_Shape.zip
    ```
 2. **PLZ-Gebiete:** automatisch aus OpenStreetMap, siehe Abschnitt „PLZ-Gebiete“. Eine eigene GeoJSON-Datei (z. B. amtlich)
-   geht weiterhin: `php bin/import-boundaries.php --plz5=/pfad/plz-5stellig.geojson` (Zuschnitt auf NRW und Leitregionen automatisch).
+   geht weiterhin: `php bin/import-boundaries.php --plz5=/pfad/plz-5stellig.geojson` (Zuschnitt auf NRW automatisch).
 Feldnamen und Dateimuster sind in `config/boundaries.php` anpassbar. Ein erneuter Import ersetzt die jeweilige Ebene.
 
 ## PLZ-Gebiete (OpenStreetMap, offline-first)

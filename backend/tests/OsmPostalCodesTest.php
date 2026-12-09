@@ -56,7 +56,7 @@ final class OsmPostalCodesTest extends TestCase
         $imp->importDvg(__DIR__ . '/fixtures/dvg');
         $file = tempnam(sys_get_temp_dir(), 'plz');
         file_put_contents($file, json_encode(OsmPostalCodes::fromOverpassJson($this->overpass())['geojson']));
-        $res = $imp->importPlz($file, null, 'OpenStreetMap (boundary=postal_code, Stand 2026-10-15)');
+        $res = $imp->importPlz($file, 'OpenStreetMap (boundary=postal_code, Stand 2026-10-15)');
         unlink($file);
         $this->assertSame(2, $res['plz5']);
         $this->assertEquals(['40210' => 'Düsseldorf', '40211' => 'Düsseldorf'], array_column(self::$db->query("SELECT code, name FROM boundaries WHERE level = 'plz5' ORDER BY code")->fetchAll(), 'name', 'code'));
