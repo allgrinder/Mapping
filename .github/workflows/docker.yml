@@ -38,9 +38,9 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          push: true
-          # einfaches Docker-Manifest statt OCI-Index mit Attestierungen – sonst zeigt Unraid
-          # bei „Check for Updates“ „not available“
+          # klassisches Docker-Manifest (wie das MariaDB-Image): Clients, die nur dieses Format
+          # anfragen (Update-Prüfung von Unraid), bekämen bei OCI-Manifesten „404“ → „not available“
+          outputs: type=registry,oci-mediatypes=false
           provenance: false
           sbom: false
           tags: |
