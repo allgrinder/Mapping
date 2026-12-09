@@ -39,6 +39,10 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          # einfaches Docker-Manifest statt OCI-Index mit Attestierungen – sonst zeigt Unraid
+          # bei „Check for Updates“ „not available“
+          provenance: false
+          sbom: false
           tags: |
             ${{ steps.name.outputs.image }}:latest
             ${{ steps.name.outputs.image }}:sha-${{ github.sha }}
