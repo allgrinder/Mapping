@@ -32,7 +32,11 @@ export const OVERLAYS = [
 
 const warnStyle = new Style({ fill: new Fill({ color: 'rgba(234,120,20,.2)' }), stroke: new Stroke({ color: '#E07812', width: 1.5, lineDash: [6, 4] }) });
 
-export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
+/**
+ * @param fitPadding feste Ränder [oben, rechts, unten, links] für „ganz NRW“
+ * @param panel Funktion, die das feste Bedienfeld liefert (Seitenleiste) – sein Platz wird beim Einpassen ausgespart
+ */
+export async function createMap(target, cfg, { onScale, fitPadding, panel } = {}) {
   const projection = utmProjection(cfg.grid.extent);
   const geojson = new GeoJSON({ dataProjection: 'EPSG:4326', featureProjection: UTM });
   const loaded = new Set(cfg.boundaries.map((b) => b.level));
@@ -134,7 +138,9 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
   const view = new View({
     projection,
     extent: cfg.viewExtent,
-    constrainOnlyCenter: false,
+    // nur die Kartenmitte begrenzen: sonst schiebt die Ansicht NRW unter das Bedienfeld zurück,
+    // sobald links Platz für das Menü freigehalten werden soll
+    constrainOnlyCenter: true,
     showFullExtent: true,
     resolutions: [...cfg.grid.resolutions, 0.286102294921875, 0.1430511474609375],
     constrainResolution: false,
@@ -149,14 +155,46 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
     interactions: defaultInteractions({ altShiftDragRotate: false, pinchRotate: false }),
   });
 
+  /** Freizuhaltende Ränder: feste Werte plus der tatsächliche Platz des Bedienfelds (Breite, mobil oben). */
+  const padding = (extra = 0) => {
+    const p = [...(fitPadding || [24, 96, 24, 24])];
+    const el = panel?.();
+    const t = target.getBoundingClientRect();
+    const r = el?.getBoundingClientRect();
+    if (r && r.width && r.height && t.width && t.height) {
+      if (r.height > t.height * 0.6) p[3] = Math.max(p[3], Math.round(r.right - t.left) + 24); // Seitenleiste links
+      else if (r.width > t.width * 0.6) p[0] = Math.max(p[0], Math.round(r.bottom - t.top) + 16); // mobil: Feld oben
+    }
+    // bei sehr schmalen Fenstern nicht mehr Rand als Karte
+    if (p[1] + p[3] > t.width * 0.7) { p[1] = 16; p[3] = Math.min(p[3], Math.round(t.width * 0.5)); }
+    if (p[0] + p[2] > t.height * 0.7) { p[2] = 16; p[0] = Math.min(p[0], Math.round(t.height * 0.5)); }
+    return p.map((v) => v + extra);
+  };
+  let autoFit = true; // solange niemand verschoben/gezoomt hat, bei Größenänderung neu einpassen
   const fitNrw = (duration = 0) => {
     const size = map.getSize();
     if (!size) return;
-    const leftPad = target.getBoundingClientRect().width > 900 ? 404 : 16;
-    view.fit([280000, 5570000, 540000, 5830000], { padding: fitPadding || [24, 96, 24, leftPad], duration });
+    autoFit = true;
+    view.fit([280000, 5570000, 540000, 5830000], { padding: padding(), duration });
   };
+  const userMoved = () => { autoFit = false; };
+  map.on('pointerdrag', userMoved);
+  target.addEventListener('wheel', userMoved, { passive: true });
+  let resizeTimer;
+  const refit = () => {
+    if (!autoFit) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => autoFit && fitNrw(), 120);
+  };
+  map.on('change:size', refit);
+  // Das Bedienfeld entsteht erst nach der Karte und ändert seine Größe (mobil, Filter auf/zu)
+  let panelObserver;
+  requestAnimationFrame(() => {
+    const el = panel?.();
+    if (el && typeof ResizeObserver !== 'undefined') (panelObserver = new ResizeObserver(refit)).observe(el);
+    if (autoFit) fitNrw();
+  });
   for (const id of ['warn', 'flood', 'plz2', 'plz5']) clipToNrw(layers[id]);
-  map.once('change:size', () => fitNrw());
   fitNrw();
   map.on('moveend', () => onScale?.(view.getResolution()));
 
@@ -165,7 +203,8 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
     view,
     loaded,
     fitNrw,
-    zoomBy: (d) => view.animate({ zoom: view.getZoom() + d, duration: 200 }),
+    padding,
+    zoomBy: (d) => { autoFit = false; view.animate({ zoom: view.getZoom() + d, duration: 200 }); },
     setBasemap(id) {
       layers.politisch.setVisible(id === 'politisch');
       layers.topografisch?.setVisible(id === 'topografisch');
@@ -191,8 +230,8 @@ export async function createMap(target, cfg, { onScale, fitPadding } = {}) {
     async zoomToBoundary(level, code) {
       boundaryCache[level] ??= api('GET', `/boundaries/${level}`).then((fc) => geojson.readFeatures(fc));
       const f = (await boundaryCache[level]).find((x) => x.get('code') === code);
-      if (f) view.fit(f.getGeometry().getExtent(), { padding: [48, 96, 48, 404], duration: 300 });
+      if (f) { autoFit = false; view.fit(f.getGeometry().getExtent(), { padding: padding(24), duration: 300 }); }
     },
-    destroy() { map.setTarget(null); },
+    destroy() { panelObserver?.disconnect(); clearTimeout(resizeTimer); map.setTarget(null); },
   };
 }

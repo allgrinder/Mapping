@@ -43,7 +43,7 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
   const page = h('div', { class: 'map-page' }, canvas, notice);
   root.replaceChildren(page);
 
-  const map = await createMap(canvas, cfg);
+  const map = await createMap(canvas, cfg, { panel: () => page.querySelector('.sidebar') });
 
   // ---------- Seitenleiste ----------
   const search = h('input', { id: 'q', class: 'input', type: 'search', placeholder: 'Name, Ort oder PLZ', value: filters.q, autocomplete: 'off' });
@@ -230,6 +230,8 @@ export async function renderMapPage(root, { me, onLogout, selectId = null, navig
   const legendBtn = h('button', { class: 'legend-toggle', type: 'button', 'aria-expanded': 'true' }, 'Legende', svg(UI.up, { size: 14, stroke: 2.4 }));
   legendBtn.addEventListener('click', () => { legendBody.hidden = !legendBody.hidden; legendBtn.setAttribute('aria-expanded', String(!legendBody.hidden)); });
   const legend = h('div', { class: 'glass ctl legend' }, legendBtn, legendBody);
+  // kleine Fenster: zugeklappt starten, damit die Legende die Karte nicht verdeckt
+  if (innerWidth < 1280 || innerHeight < 800) { legendBody.hidden = true; legendBtn.setAttribute('aria-expanded', 'false'); }
   const attribution = h('div', { class: 'ctl attribution' }, (cfg.attributions.length ? cfg.attributions : ['© Geobasis NRW']).join(' · '));
 
   // ---------- Einrichtungen auf der Karte ----------
